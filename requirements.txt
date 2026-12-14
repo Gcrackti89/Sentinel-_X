@@ -1,0 +1,9 @@
+# Host runtime dependencies are maintained in backend/requirements.txt.
+-r backend/requirements.txt
+
+# Test and lint dependencies. QNX SDP/QEMU are external native toolchains and
+# must never be installed through pip.
+httpx>=0.27,<1.0
+pytest>=8.3,<9.0
+pytest-asyncio>=0.24,<2.0
+ruff>=0.6,<1.0

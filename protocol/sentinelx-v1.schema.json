@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinelx.invalid/protocol/sentinelx-v1.schema.json",
+  "title": "SentinelX host-to-QNX protocol v1",
+  "description": "Bounded newline-delimited JSON messages. This schema does not authorize movement.",
+  "oneOf": [
+    { "$ref": "#/$defs/proposal" },
+    { "$ref": "#/$defs/emergencyStop" },
+    { "$ref": "#/$defs/decision" },
+    { "$ref": "#/$defs/gatewayPing" },
+    { "$ref": "#/$defs/gatewayPong" }
+  ],
+  "$defs": {
+    "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 18446744073709551615
+    },
+    "heartbeatSequence": {
+      "const": 0
+    },
+    "timestamp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807
+    },
+    "proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "type",
+        "request_id",
+        "sequence",
+        "created_at_ms",
+        "expires_at_ms",
+        "linear_mps",
+        "angular_rps"
+      ],
+      "properties": {
+        "version": { "const": 1 },
+        "type": { "const": "proposal" },
+        "request_id": { "$ref": "#/$defs/requestId" },
+        "sequence": { "$ref": "#/$defs/sequence" },
+        "created_at_ms": { "$ref": "#/$defs/timestamp" },
+        "expires_at_ms": { "$ref": "#/$defs/timestamp" },
+        "linear_mps": { "type": "number" },
+        "angular_rps": { "type": "number" }
+      }
+    },
+    "emergencyStop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "request_id", "sequence", "created_at_ms"],
+      "properties": {
+        "version": { "const": 1 },
+        "type": { "const": "emergency_stop" },
+        "request_id": { "$ref": "#/$defs/requestId" },
+        "sequence": { "$ref": "#/$defs/sequence" },
+        "created_at_ms": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "request_id", "sequence", "decision", "reason"],
+      "properties": {
+        "version": { "const": 1 },
+        "type": { "const": "decision" },
+        "request_id": { "$ref": "#/$defs/requestId" },
+        "sequence": { "$ref": "#/$defs/sequence" },
+        "decision": { "enum": ["approved", "rejected"] },
+        "reason": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "gatewayPing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "type",
+        "request_id",
+        "sequence",
+        "created_at_ms"
+      ],
+      "properties": {
+        "version": { "const": 1 },
+        "type": { "const": "gateway_ping" },
+        "request_id": { "$ref": "#/$defs/requestId" },
+        "sequence": { "$ref": "#/$defs/heartbeatSequence" },
+        "created_at_ms": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "gatewayPong": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "request_id", "sequence", "status"],
+      "properties": {
+        "version": { "const": 1 },
+        "type": { "const": "gateway_pong" },
+        "request_id": { "$ref": "#/$defs/requestId" },
+        "sequence": { "$ref": "#/$defs/heartbeatSequence" },
+        "status": { "const": "alive" }
+      }
+    }
+  }
+}
