@@ -122,7 +122,8 @@ Date: 2026-12-14. Baseline `main`: `e67e9cf`.
 
 ## Remaining blockers / maintainer actions
 
-1. Review + merge PR #1 after GitHub CI passes; push branch (see handover).
+1. Review + merge PR #1 after GitHub CI passes (`85fa36b..b51934f` pushed
+   2026-12-14; commits `e473e20`, `0e98689`, `b51934f` — verify remote CI).
 2. GitHub settings (Phase 11 steps); confirm copyright line; `CITATION.cff` decision.
 3. QNX SDP bring-up per validation plan; TLS/mTLS transport design.
 4. Frontend test harness; `httpx2` migration (dedicated PRs).
