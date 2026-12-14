@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use SentinelX, please cite it as below."
+title: "SentinelX: Autonomous AI Safety Supervisor for Real-Time Robotics"
+type: software
+authors:
+  - family-names: Islam
+    given-names: Md Tajul
+repository-code: "https://github.com/Gcrackti89/Sentinel-_X"
+license: MIT
+version: 0.1.0
+date-released: 2026-12-14
