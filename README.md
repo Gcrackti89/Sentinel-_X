@@ -74,3 +74,16 @@ and reachable. QNX mode does not silently fall back to mock mode.
 * [Demo video script](docs/demo-script.md)
 * [Devpost submission draft](docs/devpost-submission.md)
 * [MIT License](LICENSE)
+
+## Community and contributing
+
+SentinelX is open source under the MIT License. Contributions are welcome, especially focused bug fixes, tests, documentation improvements, and carefully reviewed safety/security enhancements.
+
+* [Contributing guide](.github/CONTRIBUTING.md)
+* [Code of Conduct](.github/CODE_OF_CONDUCT.md)
+* [Security policy](.github/SECURITY.md)
+* [Bug report](.github/ISSUE_TEMPLATE/bug_report.md)
+* [Feature request](.github/ISSUE_TEMPLATE/feature_request.md)
+* [Open-source readiness and release checklist](docs/OPEN_SOURCE_READINESS.md)
+
+Please read the safety model and testing documentation before proposing changes to supervisor, emergency-stop, recovery, transport, QNX IPC, or actuator-related code. Host tests are not evidence of QNX target behavior or physical safety.
