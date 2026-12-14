@@ -1,4 +1,16 @@
+# Environment and secrets (real credentials must never be committed)
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+id_rsa*
+id_ed25519*
+credentials.json
+secrets/
+
+# Python
 .venv/
 __pycache__/
 *.py[cod]
@@ -8,14 +20,25 @@ __pycache__/
 .coverage
 htmlcov/
 *.egg-info/
-*.log
 build/
 dist/
+
+# Node / dashboard
+node_modules/
 dashboard/node_modules/
 dashboard/dist/
-dashboard/*.tsbuildinfo
+*.tsbuildinfo
+
+# QNX build output
 qnx/build/
-.venv/
-.env
-__pycache__/
+
+# Logs and local tooling
+*.log
+.playwright-mcp/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Nested clone guard (pre-existing)
 Sentinel-_X/

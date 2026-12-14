@@ -10,6 +10,10 @@ Thank you for your interest in contributing.
 
 ## Development setup
 Follow the repository instructions in README.md and docs/installation.md.
+Run backend on loopback (`--host 127.0.0.1`); see
+docs/SECRETS_AND_CONFIGURATION.md before enabling token auth or touching
+transport code. For exact local commands and what they prove (and do not
+prove), read docs/CONTRIBUTOR_TESTING_GUIDE.md.
 
 ## Contribution workflow
 1. Fork the repository.
