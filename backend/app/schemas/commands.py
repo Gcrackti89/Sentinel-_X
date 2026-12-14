@@ -68,6 +68,7 @@ class Decision(BaseModel):
     sequence: int = Field(ge=1, le=2**64 - 1)
     decision: Literal["approved", "rejected"]
     reason: str = Field(max_length=64)
+    state: Literal["NORMAL", "CAUTION", "STOP", "FAULT", "UNKNOWN"] | None = None
 
     @field_validator("request_id")
     @classmethod

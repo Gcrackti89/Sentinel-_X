@@ -276,6 +276,21 @@ bool FormatDecisionFrame(const IpcResponse& response, char* output,
   }
   safe_id = safe_id && response.request_id[kRequestIdSize - 1] == '\0';
   const char* request_id = safe_id ? response.request_id : "";
+  const char* state_name = "FAULT";
+  switch (response.state) {
+    case SafetyState::Normal:
+      state_name = "NORMAL";
+      break;
+    case SafetyState::Caution:
+      state_name = "CAUTION";
+      break;
+    case SafetyState::Stop:
+      state_name = "STOP";
+      break;
+    case SafetyState::Fault:
+      state_name = "FAULT";
+      break;
+  }
   if (!append_literal("{\"version\":1,\"type\":\"decision\",\"request_id\":\"") ||
       !append(request_id, std::strlen(request_id)) ||
       !append_literal("\",\"sequence\":")) {
@@ -286,6 +301,8 @@ bool FormatDecisionFrame(const IpcResponse& response, char* output,
       !append_literal(decision) ||
       !append_literal("\",\"reason\":\"") ||
       !append_literal(RejectReasonName(response.reason)) ||
+      !append_literal("\",\"state\":\"") ||
+      !append_literal(state_name) ||
       !append_literal("\"}\n")) {
     return false;
   }

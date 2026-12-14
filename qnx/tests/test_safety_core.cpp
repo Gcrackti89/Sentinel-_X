@@ -396,6 +396,7 @@ void TestProtocolParser() {
   assert(std::strstr(output, "\"decision\":\"rejected\"") != nullptr);
   assert(std::strstr(output, "\"reason\":\"acceleration_limit\"") !=
          nullptr);
+  assert(std::strstr(output, "\"state\":\"NORMAL\"") != nullptr);
   assert(written > 0);
 
   const char invalid[] =

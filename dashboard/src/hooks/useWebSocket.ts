@@ -67,9 +67,10 @@ export function useWebSocket() {
           socket?.close();
         }
       };
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (!active) return;
         setConnected(false);
+        if (event.code === 4401) return;
         retryTimer = window.setTimeout(connect, 1500);
       };
       socket.onerror = () => socket?.close();

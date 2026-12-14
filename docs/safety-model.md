@@ -72,6 +72,36 @@ not latch every unsafe-clearance rejection into `STOP`. Its state labels also
 differ. Use it only for host API/UI development and tests, not as evidence of
 target safety behavior.
 
+### Host mock vs target core divergence matrix (F-06)
+
+Intentional differences are kept explicit; do not "fix" the mock to match
+the target (or vice versa) without a reviewed engineering decision.
+
+| Dimension | Host mock (`mock_supervisor.py`) | Portable C++ core (`qnx/safetyd/`) |
+|---|---|---|
+| Startup | Starts `READY` (fail-open for dev) | Starts latched `Stop`; needs heartbeat + authorized recovery |
+| Acceleration limits | None | Rejects > 0.8 m/s² linear / > 2.0 rad/s² angular vs last accepted |
+| CAUTION | No CAUTION state or speed cap | Clearance ≤ 1.0 m → `Caution`; caps 0.25 m/s, 0.5 rad/s |
+| Unsafe clearance | Rejects proposal only (`unsafe_clearance`), state unchanged | Latches `Stop`; explicit recovery required |
+| Watchdog/stale | Latches `DEGRADED` (one caller-driven watchdog) | Latches `Stop` (separate sensor + agent watchdogs) |
+| Recovery | Single `request_recovery` from `DEGRADED/FAULT`; cannot clear E-stop; no E-stop reset API | Split paths: `Recovery` (never clears E-stop) vs PID-gated `EmergencyStopReset` |
+| State vocabulary | `READY/DEGRADED/FAULT/E_STOP` | `Normal/Caution/Stop/Fault` (reported as `NORMAL/CAUTION/STOP/FAULT`) |
+
+### Supervisor state reporting (F-04) and liveness (F-08)
+
+Decision frames carry an additive optional `state` field
+(`NORMAL/CAUTION/STOP/FAULT`); receivers without it report `UNKNOWN` and
+must treat that as not-healthy (fail closed on *approval*, situational
+awareness only). Host and portable-core implementations are updated and
+host-tested; QNX target runtime remains **unverified** until exercised on
+SDP 8.0 (see `docs/QNX_TARGET_VALIDATION_PLAN.md`).
+
+Gateway reachability (TCP ping answered by the gateway process) is reported
+separately from safetyd validity: a connected gateway with dead safetyd
+shows `gateway_connected=true` but `safetyd_valid=false` /
+`safetyd_state=UNKNOWN`. Never report a healthy supervisor merely because
+TCP connects.
+
 In the host mock, only a completed agent cycle refreshes the agent watchdog;
 manual proposals and sensor refreshes do not. Expiry latches `DEGRADED`, and a
 subsequent heartbeat cannot restore `READY`. An explicit host-only recovery

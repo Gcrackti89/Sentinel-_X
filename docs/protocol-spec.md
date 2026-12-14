@@ -123,13 +123,21 @@ a normal motion proposal.
 ## Response
 
 ```json
-{"version":1,"type":"decision","request_id":"0123456789abcdef0123456789abcdef","sequence":1,"decision":"rejected","reason":"stale"}
+{"version":1,"type":"decision","request_id":"0123456789abcdef0123456789abcdef","sequence":1,"decision":"rejected","reason":"stale","state":"STOP"}
 ```
 
 `decision` is `approved` or `rejected`; reason is a bounded enum/string. The
 response must echo the request ID and sequence. A missing, malformed, timed-out,
 or mismatched response is a transport error and must never be treated as
 approval.
+
+`state` (F-04, additive in v1) reports the supervisor state after the
+decision: `NORMAL`, `CAUTION`, `STOP`, `FAULT`, or `UNKNOWN`. It is
+optional for backward compatibility: older gateways omit it, and receivers
+must then report `UNKNOWN` (not healthy). The portable C++ formatter emits
+it; invalid enum values are mapped to `FAULT` (fail-safe reporting). State
+is situational awareness only — approval still requires a valid, correlated
+decision.
 
 ## Gateway reachability ping
 

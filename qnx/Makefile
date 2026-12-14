@@ -15,7 +15,7 @@ CORE_SOURCES = $(SAFETY)/validator.cpp $(SAFETY)/state_machine.cpp \
 PORTABLE_SOURCES = $(CORE_SOURCES) $(GATEWAY)/protocol_parser.cpp \
 		$(SIMULATOR)/robot_model.cpp
 
-.PHONY: all qnx check-qnx-config host-test host-simulator host-benchmark clean
+.PHONY: all qnx check-qnx-config host-test host-test-sanitized host-simulator host-benchmark clean
 
 all: qnx
 
@@ -60,6 +60,14 @@ host-test: | $(BUILD_DIR)
 		$(PORTABLE_SOURCES) tests/test_safety_core.cpp \
 		-o $(BUILD_DIR)/test_safety_core
 	$(BUILD_DIR)/test_safety_core
+
+host-test-sanitized: | $(BUILD_DIR)
+	$(HOST_CXX) -std=c++17 -g -O1 -fsanitize=address,undefined \
+		-Wall -Wextra -Wpedantic -I$(COMMON) \
+		-I$(SAFETY) -I$(GATEWAY) -I$(SIMULATOR) \
+		$(PORTABLE_SOURCES) tests/test_safety_core.cpp \
+		-o $(BUILD_DIR)/test_safety_core_sanitized
+	$(BUILD_DIR)/test_safety_core_sanitized
 
 host-simulator: | $(BUILD_DIR)
 	$(HOST_CXX) -std=c++17 -Wall -Wextra -Wpedantic -I$(COMMON) \

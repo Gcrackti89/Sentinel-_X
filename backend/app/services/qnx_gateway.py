@@ -81,6 +81,7 @@ class QnxTcpTransport:
         self._last_sequence = 0
         self._connection_state = "unknown"
         self._last_heartbeat_ms: int | None = None
+        self._last_safetyd_state_ms: int | None = None
         self._consecutive_failures = 0
         self._reconnection_attempts = 0
         self._last_error: dict[str, object] | None = None
@@ -92,10 +93,15 @@ class QnxTcpTransport:
 
     @property
     def connection_status(self) -> dict[str, object]:
+        connected = self._connection_state == "connected"
         return {
             "state": self._connection_state,
-            "connected": self._connection_state == "connected",
+            "connected": connected,
+            "gateway_connected": connected,
+            "safetyd_state": self._reported_state,
+            "safetyd_valid": self._reported_state != "UNKNOWN",
             "last_heartbeat_ms": self._last_heartbeat_ms,
+            "last_safetyd_state_ms": self._last_safetyd_state_ms,
             "consecutive_failures": self._consecutive_failures,
             "reconnection_attempts": self._reconnection_attempts,
             "last_error": self._last_error,
@@ -304,7 +310,9 @@ class QnxTcpTransport:
                         "response_sequence": response.sequence,
                     },
                 )
-            self._reported_state = "UNKNOWN"
+            self._reported_state = response.state or "UNKNOWN"
+            if response.state:
+                self._last_safetyd_state_ms = int(time.time() * 1000)
             self._mark_connected()
             return response
         except TransportError as exc:
@@ -361,6 +369,7 @@ class QnxTcpTransport:
         self, error: TransportError, *, reconnection_attempt: bool = False
     ) -> None:
         self._connection_state = "disconnected"
+        self._reported_state = "UNKNOWN"
         self._consecutive_failures += 1
         if reconnection_attempt:
             self._reconnection_attempts += 1

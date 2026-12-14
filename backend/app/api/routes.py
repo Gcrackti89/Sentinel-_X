@@ -37,6 +37,25 @@ def _services(request: Request):
     return request.app.state.services
 
 
+def _require_control(request: Request) -> None:
+    if getattr(request.state, "control_verified", False):
+        return
+    auth = _services(request).get("control_auth")
+    if auth is None or not auth.configured:
+        request.state.control_verified = True
+        return
+    ok, reason = auth.verify(request.headers)
+    if not ok:
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "code": reason,
+                "message": "control-plane authentication failed",
+            },
+        )
+    request.state.control_verified = True
+
+
 def _sync_mock_safety(services) -> str:
     if services["transport"].mode != "mock":
         return services["transport"].state
@@ -314,16 +333,19 @@ async def events(request: Request, limit: int = Query(default=50, ge=1, le=200))
 
 @router.post("/proposals")
 async def submit_proposal(request: Request, proposal: ProposalInput):
+    _require_control(request)
     return await _submit_proposal(request, proposal, "dashboard")
 
 
 @router.post("/robot/start")
 async def robot_start(request: Request):
+    _require_control(request)
     return await agent_tick(request)
 
 
 @router.post("/robot/stop")
 async def robot_stop(request: Request):
+    _require_control(request)
     return await _submit_proposal(
         request, ProposalInput(linear_mps=0.0, angular_rps=0.0), "robot_stop"
     )
@@ -331,6 +353,7 @@ async def robot_stop(request: Request):
 
 @router.post("/agents/tick")
 async def agent_tick(request: Request):
+    _require_control(request)
     services = _services(request)
     if services["world"] is None:
         raise HTTPException(
@@ -357,6 +380,7 @@ async def agent_tick(request: Request):
 @router.post("/emergency-stop", include_in_schema=False)
 @router.post("/safety/emergency-stop")
 async def emergency_stop(request: Request):
+    _require_control(request)
     decision = await _perform_emergency_stop(request)
     services = _services(request)
     return {"decision": decision, "safety_state": services["transport"].state}
@@ -364,6 +388,7 @@ async def emergency_stop(request: Request):
 
 @router.post("/safety/reset")
 async def safety_reset(request: Request, confirmation: SafetyResetRequest):
+    _require_control(request)
     services = _services(request)
     if services["transport"].mode != "mock":
         raise HTTPException(
@@ -435,6 +460,7 @@ async def scenarios(request: Request):
 
 @router.post("/scenarios/{scenario_id}/run")
 async def run_scenario(request: Request, scenario_id: str):
+    _require_control(request)
     services = _services(request)
     if services["transport"].mode != "mock" or services["world"] is None:
         raise HTTPException(
@@ -619,6 +645,7 @@ async def run_scenario(request: Request, scenario_id: str):
 
 @router.post("/simulation/step")
 async def simulation_step(request: Request):
+    _require_control(request)
     services = _services(request)
     if services["transport"].mode != "mock":
         raise HTTPException(
@@ -633,6 +660,7 @@ async def simulation_step(request: Request):
 
 @router.post("/simulation/reset")
 async def simulation_reset(request: Request):
+    _require_control(request)
     services = _services(request)
     if services["transport"].mode != "mock" or services["world"] is None:
         raise HTTPException(
@@ -666,6 +694,12 @@ async def simulation_reset(request: Request):
 @telemetry_router.websocket("/ws/telemetry")
 @router.websocket("/ws")
 async def websocket_updates(websocket: WebSocket):
+    auth = websocket.app.state.services.get("control_auth")
+    if auth is not None and auth.configured and not auth.verify_query_token(
+        websocket.query_params.get("control_token")
+    ):
+        await websocket.close(code=4401)
+        return
     await websocket.accept()
     services = websocket.app.state.services
     services["metrics"].increment("websocket_connections")
