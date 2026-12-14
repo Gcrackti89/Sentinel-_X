@@ -2,6 +2,12 @@
 
 Last reviewed: 2026-12-14
 
+> **Superseded (2026-12-14 hardening pass):** see
+> [`OPEN_SOURCE_READINESS_REPORT.md`](OPEN_SOURCE_READINESS_REPORT.md) for the
+> current evidence-based verdict, [`OPEN_SOURCE_AUDIT.md`](OPEN_SOURCE_AUDIT.md)
+> for the full audit, and [`PROGRESS.md`](PROGRESS.md) for the phase log.
+> This file is retained as the original pre-hardening checklist.
+
 ## Repository status
 
 - Visibility: Public.

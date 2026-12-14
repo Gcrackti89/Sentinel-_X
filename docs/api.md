@@ -18,10 +18,17 @@ restricted to the separately authorized target recovery procedure. A gateway
 heartbeat confirms only that the TCP gateway answered a reachability probe;
 it does not indicate `safetyd` health or authorize movement.
 
-The REST and WebSocket API do not authenticate callers. CORS is not an
-authorization mechanism. Keep the development server bound to loopback; do not
-expose it to other hosts without a separately configured authentication,
-authorization, and network protection layer.
+When `SENTINELX_CONTROL_TOKEN` is configured (16+ characters), mutating
+endpoints (`POST` proposals, robot start/stop, agent tick, emergency-stop,
+safety reset, scenario run, simulation step/reset) require
+`X-SentinelX-Control-Token`, a fresh `X-SentinelX-Timestamp-Ms`, and a
+single-use `X-SentinelX-Nonce`; failures return `401` with a reason code.
+The telemetry WebSocket then requires `?control_token=...`. Read-only GETs
+stay open. When the token is unset, mutating endpoints are unauthenticated
+(the service logs a startup warning): keep the development server bound to
+loopback and do not expose it to other hosts. CORS is not an authorization
+mechanism. See `SECRETS_AND_CONFIGURATION.md`. Validation errors return
+`422` with sanitized error objects (input values are never echoed).
 
 ## REST endpoints
 

@@ -2,88 +2,198 @@
 
 **Autonomous AI Safety Supervisor for Real-Time Robotics**
 
-SentinelX is designed so AI agents submit movement proposals while an
-independent QNX safety supervisor makes the final validation decision. The host
-development mode includes an explicitly labeled mock supervisor; it is not
-QNX and must not be used as evidence of QNX behavior.
+SentinelX separates *movement proposals* from *safety approval*. AI agents
+never command actuators directly: they emit bounded velocity proposals, and
+an independent safety supervisor decides — approve or reject — before anything
+moves. On the host, a simulator advances only when it receives a matching
+approved decision. On the intended target, a portable C++ safety core running
+under QNX `safetyd` makes the same decision behind native IPC.
+
+SentinelX is an **engineering prototype, not a safety-certified controller**.
+Do not connect it to physical robot actuators. Host simulation results are
+never evidence of QNX compatibility or physical safety.
+
+## Why proposal/approval separation?
+
+- AI components fail in creative ways (stale perception, bad timestamps,
+  out-of-envelope speeds). A separate, simpler validator can bound the damage:
+  every proposal is checked for freshness, sequence, velocity envelope,
+  sensor freshness, and stopping clearance before motion is allowed.
+- Emergency-stop latching is independent of AI health: heartbeats and generic
+  recovery can never clear an E-stop; only an explicit, authorized reset can,
+  and recovery can never be issued by the gateway/AI path at all.
+- The decision boundary is testable: the Python host mock, the portable C++
+  core, and (eventually) the QNX target share a protocol, so host tests can
+  probe supervisor semantics without pretending to be target evidence.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    subgraph AI["AI agents (proposal-only)"]
+        A1[Perception] --> A2[Navigation]
+        A2 --> A3[Risk]
+        A3 --> A4[Recovery]
+    end
+    A4 -->|AgentCommand: movement proposal| ORCH[Orchestrator<br/>sequence / identity checks]
+    ORCH -->|fresh ProposalCommand| TR{Transport}
+    TR -->|SENTINELX_TRANSPORT=mock| MOCK[Host mock supervisor<br/>dev double ONLY]
+    TR -->|SENTINELX_TRANSPORT=qnx| GW[QNX TCP gateway<br/>plaintext, unauthenticated today]
+    GW -->|native IPC| SD[safetyd<br/>portable C++ core]
+    MOCK -->|Decision: approved / rejected + state| DEC
+    SD -->|validated decision only| DEC{Decision gate}
+    DEC -->|approved, matching id+sequence| SIM[Simulation world /<br/>future verified target]
+    DEC -->|rejected or transport error| STOP[No motion<br/>fault event, 503 on transport failure]
+    SIM --> TEL[Telemetry: REST + WebSocket]
+    TEL --> DASH[React dashboard]
+```
+
+Host mock and QNX target intentionally differ (acceleration limits, CAUTION,
+stop latching, startup state). See the divergence matrix in
+[docs/safety-model.md](docs/safety-model.md). Mock approvals must never be
+used to predict target decisions.
+
+## Features (implemented)
+
+- Deterministic proposal-only AI agents with timeouts and safe-stop fallbacks.
+- Independent validation: velocity envelope, command age/expiry, clock skew,
+  duplicate request IDs, sequence replay, sensor freshness, stopping-distance
+  clearance.
+- Latched emergency-stop with priority path; generic recovery cannot clear it.
+- Watchdogs (sensor + agent-proposal on target core); expiry latches a fault
+  state requiring explicit recovery.
+- Host simulation: NumPy differential-drive world with 10 fault-injection
+  scenarios (stale sensor, watchdog timeout, duplicate replay, excessive
+  velocity, E-stop, recovery, …).
+- Portable C++17 safety core (validator, state machine, supervisor, watchdog,
+  protocol parser, unicycle simulator) with host tests and benchmark.
+- React/TypeScript dashboard: state, robot map, safety panel, agent status,
+  metrics, scenario runner (host mock only).
+- REST + WebSocket APIs; optional control-plane token auth (constant-time
+  compare, timestamp window, single-use nonce) for mutating endpoints.
+- Supervisor state in decision frames (`NORMAL/CAUTION/STOP/FAULT`), and
+  gateway-vs-safetyd liveness reported separately.
 
 ## Verification status
 
-The host development vertical slice is implemented and tested: deterministic
-proposal-only agents, FastAPI REST/WebSocket services, a host-only mock
-supervisor, a NumPy differential-drive simulator, and the React dashboard. The
-portable C++ safety core and in-process simulator also compile and run under
-WSL with GNU C++17. Test and host-benchmark results are recorded in
-[docs/testing.md](docs/testing.md).
+| Component | Status |
+|---|---|
+| Host Python vertical slice (agents → mock supervisor → simulator → dashboard API) | VERIFIED — 66 tests pass (see below) |
+| Portable C++ safety core on host (g++ -std=c++17, incl. sanitizers) | VERIFIED on host |
+| Dashboard production build (typecheck + Vite) | VERIFIED on host; **no frontend unit tests exist** |
+| QNX SDP 8.0 build, native IPC execution, QEMU, scheduling/latency | **NOT VERIFIED — BLOCKED** (no SDP in dev environment) |
+| Authenticated/encrypted host↔QNX transport | NOT IMPLEMENTED (gateway is plaintext; use a dedicated firewalled link) |
+| Target telemetry producer, recovery service, actuator driver, physical E-stop | NOT IMPLEMENTED |
+| Safety certification | NOT CLAIMED |
 
-**QNX SDP 8.0, QEMU, native QNX IPC execution, target telemetry, a recovery
-producer, and a robot actuator driver have not been verified or supplied.**
-The QNX-specific sources are not represented as a working QNX deployment.
-SentinelX is an engineering prototype, not a safety-certified controller; do
-not connect it to physical robot actuators.
+Full evidence: [docs/testing.md](docs/testing.md),
+[docs/audit-report-2026-12-13.md](docs/audit-report-2026-12-13.md),
+[docs/OPEN_SOURCE_AUDIT.md](docs/OPEN_SOURCE_AUDIT.md).
+QNX target work is tracked in [docs/QNX_TARGET_VALIDATION_PLAN.md](docs/QNX_TARGET_VALIDATION_PLAN.md).
 
 ## Development setup
 
-Requires Python 3.11+ and Node.js 20+. For the host mock API:
+Prerequisites: Python 3.11+ (3.12 recommended), Node.js 20+, and — for the
+portable C++ host tests only — GNU Make with a C++17 compiler (tested under
+WSL2 Ubuntu). Local resource use is intentionally small (no Docker, no
+heavyweight services).
+
+Windows (PowerShell):
 
 ```powershell
 .\scripts\setup.ps1
 .\.venv\Scripts\Activate.ps1
 $env:SENTINELX_TRANSPORT = "mock"
+# Optional but recommended for any non-loopback exposure:
+# $env:SENTINELX_CONTROL_TOKEN = "<random value, 16+ chars>"
 python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-On Linux, run `sh scripts/setup.sh` and activate `.venv/bin/activate`.
+Linux / WSL:
 
-API docs: <http://127.0.0.1:8000/docs>
+```bash
+sh scripts/setup.sh
+source .venv/bin/activate
+export SENTINELX_TRANSPORT=mock
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+```
 
-The dashboard can be started in a second terminal:
+Dashboard (second terminal):
 
 ```powershell
 Set-Location dashboard
-npm ci
+npm ci            # uses the committed package-lock.json
+$env:VITE_SENTINELX_CONTROL_TOKEN = $env:SENTINELX_CONTROL_TOKEN  # if auth enabled
 npm run dev
 ```
 
-Run host verification from the repository root:
+API docs: <http://127.0.0.1:8000/docs> · Dashboard: <http://127.0.0.1:5173>
+
+Do not set `SENTINELX_TRANSPORT=qnx` until a real QNX gateway is built,
+configured, and reachable. QNX mode never falls back to the mock.
+
+## Tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check .
-Set-Location dashboard
+# Python (from repo root, venv active)
+python -m pytest -q
+python -m ruff check .
+python scripts/secret_scan.py --history
+
+# Dashboard (dashboard/)
 npm run build
+
+# Portable C++ core (Linux/WSL; host compiler only, NOT a QNX build)
+make -C qnx host-test
+make -C qnx host-simulator
+make -C qnx host-test-sanitized
 ```
 
-The portable C++ tests and benchmark require GNU Make and a C++17 compiler
-(tested under WSL); see [docs/testing.md](docs/testing.md). Do not set
-`SENTINELX_TRANSPORT=qnx` until an actual QNX 8.0 gateway is built, configured,
-and reachable. QNX mode does not silently fall back to mock mode.
+See [docs/CONTRIBUTOR_TESTING_GUIDE.md](docs/CONTRIBUTOR_TESTING_GUIDE.md)
+for what each command does and does not prove.
+
+## Security notes
+
+- Without `SENTINELX_CONTROL_TOKEN`, mutating API endpoints are
+  unauthenticated: **bind to loopback only** and never expose the host API
+  or the QNX gateway to untrusted networks.
+- The host↔QNX gateway protocol is plaintext and unauthenticated today.
+  Keep it on a dedicated, firewalled link pending a TLS 1.3 + mutual-auth
+  design on target.
+- Report vulnerabilities privately per [SECURITY.md](.github/SECURITY.md);
+  never commit secrets (see [docs/SECRETS_AND_CONFIGURATION.md](docs/SECRETS_AND_CONFIGURATION.md)).
 
 ## Documentation
 
-* [Architecture and dependencies](docs/architecture.md)
-* [Implementation roadmap](docs/implementation-roadmap.md)
-* [Safety model](docs/safety-model.md)
-* [Agent and host-to-QNX protocols](docs/protocol-spec.md)
-* [Backend REST and WebSocket API](docs/api.md)
-* [Installation and environment configuration](docs/installation.md)
-* [Test and benchmark report](docs/testing.md)
-* [Engineering audit report (2026-12-13)](docs/audit-report-2026-12-13.md)
-* [Independent engineering audit](docs/engineering-audit.md)
-* [Fault-injection report](docs/fault-injection-report.md)
-* [Demo video script](docs/demo-script.md)
-* [Devpost submission draft](docs/devpost-submission.md)
-* [MIT License](LICENSE)
+- [Architecture](docs/architecture.md) ·
+  [Safety model](docs/safety-model.md) ·
+  [Protocol spec](docs/protocol-spec.md)
+- [REST/WebSocket API](docs/api.md) ·
+  [Installation & configuration](docs/installation.md) ·
+  [Secrets & configuration](docs/SECRETS_AND_CONFIGURATION.md)
+- [Testing & benchmarks](docs/testing.md) ·
+  [Fault injection](docs/fault-injection-report.md) ·
+  [QNX integration](docs/qnx-integration.md) ·
+  [QNX validation plan](docs/QNX_TARGET_VALIDATION_PLAN.md)
+- [Engineering audits](docs/audit-report-2026-12-13.md) ·
+  [Open-source audit](docs/OPEN_SOURCE_AUDIT.md) ·
+  [Readiness report](docs/OPEN_SOURCE_READINESS_REPORT.md)
+- [Maintainers guide](docs/MAINTAINERS_GUIDE.md) ·
+  [Release checklist](docs/RELEASE_CHECKLIST.md)
 
-## Community and contributing
+## Community
 
-SentinelX is open source under the MIT License. Contributions are welcome, especially focused bug fixes, tests, documentation improvements, and carefully reviewed safety/security enhancements.
+SentinelX is MIT-licensed. Contributions are welcome — especially focused bug
+fixes, tests, documentation, and carefully reviewed safety/security work.
 
-* [Contributing guide](.github/CONTRIBUTING.md)
-* [Code of Conduct](.github/CODE_OF_CONDUCT.md)
-* [Security policy](.github/SECURITY.md)
-* [Bug report](.github/ISSUE_TEMPLATE/bug_report.md)
-* [Feature request](.github/ISSUE_TEMPLATE/feature_request.md)
-* [Open-source readiness and release checklist](docs/OPEN_SOURCE_READINESS.md)
+- [Contributing](.github/CONTRIBUTING.md) ·
+  [Code of Conduct](.github/CODE_OF_CONDUCT.md) ·
+  [Security policy](.github/SECURITY.md)
+- [Bug reports](.github/ISSUE_TEMPLATE/bug_report.md) ·
+  [Feature requests](.github/ISSUE_TEMPLATE/feature_request.md)
+- [Changelog](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) ·
+  [MIT License](LICENSE)
 
-Please read the safety model and testing documentation before proposing changes to supervisor, emergency-stop, recovery, transport, QNX IPC, or actuator-related code. Host tests are not evidence of QNX target behavior or physical safety.
+Please read the safety model and testing docs before touching supervisor,
+E-stop, recovery, transport, or QNX code — and always distinguish host
+results from QNX target results.

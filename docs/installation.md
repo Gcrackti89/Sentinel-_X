@@ -27,9 +27,17 @@ In another terminal:
 
 ```powershell
 cd dashboard
-npm install
+npm ci
 npm run dev
 ```
+
+For reproducible Python installs use the pinned lockfile:
+`python -m pip install -r requirements.lock` (regenerate it after changing
+`requirements.txt`; see `docs/MAINTAINERS_GUIDE.md`). Dashboard build-time
+variables (in `dashboard/.env.local`, git-ignored): `VITE_API_BASE_URL`
+(default `http://127.0.0.1:8000/api`) and, when control-token auth is
+enabled on the backend, `VITE_SENTINELX_CONTROL_TOKEN` with the same value
+as `SENTINELX_CONTROL_TOKEN`. See `SECRETS_AND_CONFIGURATION.md`.
 
 Open the Vite URL (normally `http://127.0.0.1:5173`). The API is available at
 `http://127.0.0.1:8000/docs`. Mock mode runs only the host development double
