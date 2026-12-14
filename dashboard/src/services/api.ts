@@ -1,6 +1,21 @@
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000/api";
 
+const CONTROL_TOKEN = import.meta.env.VITE_SENTINELX_CONTROL_TOKEN ?? "";
+
+function controlHeaders(): Record<string, string> {
+  if (!CONTROL_TOKEN) return {};
+  const nonce =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID().replace(/-/g, "")
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  return {
+    "X-SentinelX-Control-Token": CONTROL_TOKEN,
+    "X-SentinelX-Timestamp-Ms": String(Date.now()),
+    "X-SentinelX-Nonce": nonce,
+  };
+}
+
 export interface Telemetry {
   x_m: number;
   y_m: number;
@@ -72,7 +87,11 @@ export interface MetricsSnapshot {
   gateway?: {
     state: string;
     connected: boolean | null;
+    gateway_connected?: boolean;
+    safetyd_state?: string;
+    safetyd_valid?: boolean;
     last_heartbeat_ms?: number | null;
+    last_safetyd_state_ms?: number | null;
     reconnection_attempts?: number;
   };
 }
@@ -93,7 +112,11 @@ export interface SensorSnapshot {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...controlHeaders(),
+      ...init?.headers,
+    },
   });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as
@@ -166,7 +189,7 @@ export const api = {
     request<Telemetry>("/simulation/step", { method: "POST" }),
 };
 
-export const websocketUrl = API_BASE.replace(/^http/, "ws").replace(
+export const websocketUrl = `${API_BASE.replace(/^http/, "ws").replace(
   /\/api\/?$/,
   "/ws/telemetry",
-);
+)}${CONTROL_TOKEN ? `?control_token=${encodeURIComponent(CONTROL_TOKEN)}` : ""}`;

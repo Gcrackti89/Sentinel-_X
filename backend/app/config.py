@@ -25,6 +25,8 @@ class Settings:
     watchdog_timeout_s: float = 2.0
     log_level: str = "INFO"
     log_format: str = "text"
+    control_token: str = ""
+    control_request_max_age_s: float = 30.0
 
     def __post_init__(self) -> None:
         if self.transport not in {"mock", "qnx"}:
@@ -85,6 +87,14 @@ class Settings:
             or self.max_actuation_delay_s < 0
         ):
             raise ValueError("safety envelope parameters must be valid positive values")
+        if self.control_token and len(self.control_token) < 16:
+            raise ValueError(
+                "control token must be at least 16 characters when configured"
+            )
+        if not math.isfinite(self.control_request_max_age_s) or not (
+            0 < self.control_request_max_age_s <= 300
+        ):
+            raise ValueError("control request max age must be in (0, 300] seconds")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -120,4 +130,8 @@ class Settings:
             watchdog_timeout_s=float(os.getenv("SENTINELX_WATCHDOG_TIMEOUT_S", "2.0")),
             log_level=os.getenv("SENTINELX_LOG_LEVEL", "INFO").upper(),
             log_format=os.getenv("SENTINELX_LOG_FORMAT", "text").lower(),
+            control_token=os.getenv("SENTINELX_CONTROL_TOKEN", "").strip(),
+            control_request_max_age_s=float(
+                os.getenv("SENTINELX_CONTROL_REQUEST_MAX_AGE_S", "30.0")
+            ),
         )
